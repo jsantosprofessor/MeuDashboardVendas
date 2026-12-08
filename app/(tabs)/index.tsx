@@ -1,98 +1,131 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useReducer, useRef } from 'react';
+import { Animated, StyleSheet, Text, TouchableWithoutFeedback, View } from 'react-native';
+import Svg, { Line, Rect, Text as SvgText } from 'react-native-svg';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+// 1. ESTADO INICIAL E REDUCER
+const initialState = {
+  totalRevenue: 80,
+  salesData: [50, 30] // Começamos com duas vendas iniciais
+};
 
-export default function HomeScreen() {
+function salesReducer(state, action) {
+  switch (action.type) {
+    case 'ADD_SALE':
+      // Gera um valor de venda aleatório entre 10 e 100
+      const newSale = Math.floor(Math.random() * 90) + 10;
+
+      // Adiciona a nova venda na lista
+      let newData = [...state.salesData, newSale];
+
+      // Se tiver mais de 5 barras no gráfico, remove a mais antiga (para não quebrar a tela)
+      if (newData.length > 5) newData.shift();
+
+      return {
+        totalRevenue: state.totalRevenue + newSale,
+        salesData: newData
+      };
+    default:
+      return state;
+  }
+}
+
+// 2. COMPONENTE PERSONALIZADO
+const StatCard = ({ title, value, color }) => (
+  <View style={[styles.card, { borderLeftColor: color }]}>
+    <Text style={styles.cardTitle}>{title}</Text>
+    <Text style={[styles.cardValue, { color: color }]}>R$ {value}</Text>
+  </View>
+);
+
+// 3. COMPONENTE ANIMADO (BOTÃO)
+const AnimatedButton = ({ onPress }) => {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    Animated.spring(scale, { toValue: 0.9, useNativeDriver: true }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scale, { toValue: 1, friction: 3, tension: 40, useNativeDriver: true }).start();
+    onPress(); // Dispara a ação de adicionar venda após a animação
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <TouchableWithoutFeedback onPressIn={handlePressIn} onPressOut={handlePressOut}>
+      <Animated.View style={[styles.button, { transform: [{ scale }] }]}>
+        <Text style={styles.buttonText}>Registrar Nova Venda</Text>
+      </Animated.View>
+    </TouchableWithoutFeedback>
+  );
+};
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+// 4. APLICATIVO PRINCIPAL E MONTAGEM DA TELA
+export default function DashboardScreen() {
+  // Conectando nosso Reducer à Tela
+  const [state, dispatch] = useReducer(salesReducer, initialState);
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.header}>Dashboard Móvel</Text>
+
+      {/* Usando nosso Componente Customizado */}
+      <StatCard title="Faturamento Total" value={state.totalRevenue} color="#0aee52" />
+
+      {/* Usando nosso Componente Animado */}
+      <AnimatedButton onPress={() => dispatch({ type: 'ADD_SALE' })} />
+
+      {/* Integração SVG: Gráfico Dinâmico */}
+      <View style={styles.chartContainer}>
+        <Text style={styles.chartTitle}>Últimas Vendas</Text>
+        <Svg height="200" width="300">
+          {/* Eixo Base do Gráfico */}
+          <Line x1="10" y1="180" x2="290" y2="180" stroke="#ccc" strokeWidth="2" />
+
+          {/* Loop para desenhar as barras baseado no Estado */}
+          {state.salesData.map((saleValue, index) => {
+            const barWidth = 40;
+            const spacing = 15;
+            const xPosition = 20 + (index * (barWidth + spacing));
+            const barHeight = saleValue; // O valor da venda define a altura
+            const yPosition = 180 - barHeight; // O SVG desenha de cima pra baixo, então subtraímos
+
+            return (
+              <React.Fragment key={index}>
+                <Rect
+                  x={xPosition}
+                  y={yPosition}
+                  width={barWidth}
+                  height={barHeight}
+                  fill="#3498db"
+                  rx="5" // Arredonda os cantos da barra
+                />
+                <SvgText x={xPosition + 10} y={yPosition - 5} fill="#666" fontSize="12" fontWeight="bold">
+                  {saleValue}
+                </SvgText>
+              </React.Fragment>
+            );
+          })}
+        </Svg>
+      </View>
+    </View>
   );
 }
 
+// 5. ESTILIZAÇÃO GERAL
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  container: { flex: 1, backgroundColor: '#f4f4f4', padding: 20, paddingTop: 60 },
+  header: { fontSize: 24, fontWeight: 'bold', marginBottom: 20, color: '#333' },
+
+  /* Estilos do StatCard */
+  card: { backgroundColor: '#fff', padding: 20, borderRadius: 10, borderLeftWidth: 5, elevation: 2, marginBottom: 20 },
+  cardTitle: { fontSize: 14, color: '#888', textTransform: 'uppercase' },
+  cardValue: { fontSize: 32, fontWeight: 'bold', marginTop: 5 },
+
+  /* Estilos do Botão */
+  button: { backgroundColor: '#6200ea', padding: 15, borderRadius: 30, alignItems: 'center', marginBottom: 30, elevation: 3 },
+  buttonText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+
+  /* Estilos do Container do Gráfico */
+  chartContainer: { backgroundColor: '#fff', padding: 15, borderRadius: 10, elevation: 2, alignItems: 'center' },
+  chartTitle: { fontSize: 16, fontWeight: 'bold', marginBottom: 15, alignSelf: 'flex-start' }
 });
